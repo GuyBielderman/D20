@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background-color: #2d2d2d; color: white; overflow: hidden; }
+        .container { text-align: center; width: 400px; padding: 20px; border-radius: 15px; box-shadow: 0 0 20px rgba(0,0,0,0.5); background-color: #383838; }
+        button { padding: 15px 30px; font-size: 20px; cursor: pointer; background-color: #ff4747; color: white; border: none; border-radius: 5px; margin-top: 10px; transition: 0.2s; }
+        button:hover { transform: scale(1.05); background-color: #ff3333; }
+        button:disabled { opacity: 0.6; cursor: default; transform: none; }
+        #side-btn { background-color: #4c9a4c; font-size: 15px; padding: 10px 18px; }
+        #side-btn:hover { background-color: #3d7d3d; }
+        .dice-visual { width: 100px; height: 100px; background-color: white; border-radius: 50%; display: inline-block; margin-bottom: 12px; font-weight: bold; line-height: 100px; color: #333; box-shadow: inset 0 0 10px #ccc; font-size: 32px; }
+        #board-wrap { min-height: 220px; display: flex; align-items: center; justify-content: center; margin-top: 16px; }
+        #move-name { font-size: 26px; font-weight: bold; color: #ffeb3b; margin-top: 10px; min-height: 32px; letter-spacing: 0.5px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+        #move-name img.san-fig { height: 32px; width: 32px; display: block; }
+
+        /* --- board --- */
+        .board { position: relative; width: 220px; height: 220px; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); border-radius: 4px; overflow: hidden; }
+        .sq { position: relative; }
+        .hl { position: absolute; inset: 0; pointer-events: none; }
+        .piece { position: relative; z-index: 1; width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; }
+        .glyph { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: 38px; line-height: 1; font-family: 'Segoe UI Symbol', 'DejaVu Sans', sans-serif; }
+        .glyph.w { color: #ffffff; -webkit-text-stroke: 1.4px #111111; }
+        .glyph.b { color: #111111; -webkit-text-stroke: 1.2px #ffffff; }
+        .arrow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div>Chess Opening Picker (D20)</div>
+    <div class="dice-visual" id="dice-num">?</div>
+    <button onclick="rollDice()">Roll D20</button>
+    <button id="side-btn" onclick="toggleSide()">Side: White</button>
+    <div id="board-wrap"></div>
+    <div id="move-name"></div>
+</div>
+
+<script>
+    // --- YOUR MAPPING LOGIC STARTS HERE ---
+    const FILES = "abcdefgh";
+    const BACK = ["R", "N", "B", "Q", "K", "B", "N", "R"];
+
+    // Board colours
+    const LIGHT_SQR = "#ffffff";
+    const DARK_SQR  = "#4c9a4c";
+
+    // Where the Merida piece SVGs live.
+    // Put these 12 files in a subfolder called "merida" next to this HTML
+    // (all lowercase): wk.svg wq.svg wr.svg wb.svg wn.svg wp.svg
+    //                  bk.svg bq.svg br.svg bb.svg bn.svg bp.svg
+    // Alternatively point PIECE_BASE at Lichess:
+    //   const PIECE_BASE = "https://lichess1.org/assets/piece/merida/";
+    const PIECE_BASE = "merida/";
+
+    // Per-piece overrides. Key = colour + type (wK, bN, ...).
+    // Leave empty to load everything from PIECE_BASE.
+    const PIECE_DATA = {
+        // wN: "wn.svg",
+        // bN: "bn.svg",
+    };
+
+    // Fallback glyphs, used only if a piece SVG fails to load
+    const GLYPH = { K: "\u265A", Q: "\u265B", R: "\u265C", B: "\u265D", N: "\u265E", P: "\u265F" };
+
+    // --- White's 20 first moves ---
+    const whiteMoves = {
+        1:  { from: "a2", to: "a3", san: "a3" },
+        2:  { from: "a2", to: "a4", san: "a4" },
+        3:  { from: "b2", to: "b3", san: "b3" },
+        4:  { from: "b2", to: "b4", san: "b4" },
+        5:  { from: "c2", to: "c3", san: "c3" },
+        6:  { from: "c2", to: "c4", san: "c4" },
+        7:  { from: "d2", to: "d3", san: "d3" },
+        8:  { from: "d2", to: "d4", san: "d4" },
+        9:  { from: "e2", to: "e3", san: "e3" },
+        10: { from: "e2", to: "e4", san: "e4" },
+        11: { from: "f2", to: "f3", san: "f3" },
+        12: { from: "f2", to: "f4", san: "f4" },
+        13: { from: "g2", to: "g3", san: "g3" },
+        14: { from: "g2", to: "g4", san: "g4" },
+        15: { from: "h2", to: "h3", san: "h3" },
+        16: { from: "h2", to: "h4", san: "h4" },
+        17: { from: "b1", to: "a3", san: "Na3" },
+        18: { from: "b1", to: "c3", san: "Nc3" },
+        19: { from: "g1", to: "f3", san: "Nf3" },
+        20: { from: "g1", to: "h3", san: "Nh3" }
+    };
+
+    // --- Black's 20 first moves (mirror of White's) ---
+    const blackMoves = {
+        1:  { from: "a7", to: "a6", san: "a6" },
+        2:  { from: "a7", to: "a5", san: "a5" },
+        3:  { from: "b7", to: "b6", san: "b6" },
+        4:  { from: "b7", to: "b5", san: "b5" },
+        5:  { from: "c7", to: "c6", san: "c6" },
+        6:  { from: "c7", to: "c5", san: "c5" },
+        7:  { from: "d7", to: "d6", san: "d6" },
+        8:  { from: "d7", to: "d5", san: "d5" },
+        9:  { from: "e7", to: "e6", san: "e6" },
+        10: { from: "e7", to: "e5", san: "e5" },
+        11: { from: "f7", to: "f6", san: "f6" },
+        12: { from: "f7", to: "f5", san: "f5" },
+        13: { from: "g7", to: "g6", san: "g6" },
+        14: { from: "g7", to: "g5", san: "g5" },
+        15: { from: "h7", to: "h6", san: "h6" },
+        16: { from: "h7", to: "h5", san: "h5" },
+        17: { from: "b8", to: "a6", san: "Na6" },
+        18: { from: "b8", to: "c6", san: "Nc6" },
+        19: { from: "g8", to: "f6", san: "Nf6" },
+        20: { from: "g8", to: "h6", san: "Nh6" }
+    };
+
+    // "w" = White to move, "b" = Black to move
+    let SIDE = "w";
+
+    function currentMoves() { return SIDE === "w" ? whiteMoves : blackMoves; }
+    function isFlipped() { return SIDE === "b"; }   // show the board from Black's side
+
+    function toggleSide() {
+        SIDE = SIDE === "w" ? "b" : "w";
+        document.getElementById("side-btn").textContent =
+            "Side: " + (SIDE === "w" ? "White" : "Black");
+        document.getElementById("board-wrap").innerHTML = "";
+        document.getElementById("move-name").innerHTML = "";
+    }
+    // --- YOUR MAPPING LOGIC ENDS HERE ---
+
+    function sqXY(sq) {
+        return { file: FILES.indexOf(sq[0]), row: 8 - parseInt(sq[1], 10) };
+    }
+
+    // URL for a piece: overrides first, then PIECE_BASE with a lowercase name
+    // (files on disk are wk.svg, wn.svg, bk.svg, bn.svg ...).
+    function pieceSrc(color, type) {
+        const key = (color === "W" ? "w" : "b") + type;
+        return PIECE_DATA[key] || (PIECE_BASE + key.toLowerCase() + ".svg");
+    }
+
+    function pieceUrl(p) { return pieceSrc(p.color, p.type); }
+
+    // Called by an <img> whose SVG could not be loaded: swap in a text glyph instead.
+    function fallback(img) {
+        const span = document.createElement("span");
+        span.className = "glyph " + (img.dataset.c === "W" ? "w" : "b");
+        span.textContent = GLYPH[img.dataset.t];
+        img.replaceWith(span);
+    }
+
+    // Move label: a knight move shows the knight figurine instead of the letter N.
+    function sanLabel(move) {
+        if (move.san[0] === "N") {
+            const src = pieceSrc(SIDE === "w" ? "W" : "B", "N");
+            return `<img class="san-fig" src="${src}" alt="N" ` +
+                   `onerror="this.replaceWith('N')">` +
+                   `<span>${move.san.slice(1)}</span>`;
+        }
+        return move.san;
+    }
+
+    function arrowSvg(a, b) {
+        // Flip the square coordinates when the board is shown from Black's side.
+        const flip = isFlipped();
+        const af = flip ? 7 - a.file : a.file, ar = flip ? 7 - a.row : a.row;
+        const bf = flip ? 7 - b.file : b.file, br = flip ? 7 - b.row : b.row;
+
+        // Work in "square units" (1 unit = one square) because the overlay
+        // viewBox is 0 0 8 8 stretched over the 8x8 board.
+        const x1 = af + 0.5, y1 = ar + 0.5;
+        const x2 = bf + 0.5, y2 = br + 0.5;
+        const dx = x2 - x1, dy = y2 - y1;
+        const len = Math.hypot(dx, dy);
+        const ux = dx / len, uy = dy / len;
+        const px = -uy, py = ux;                      // perpendicular
+
+        const sx = x1 + ux * 0.22, sy = y1 + uy * 0.22;
+        const tipX = x2 - ux * 0.30, tipY = y2 - uy * 0.30;
+        const baseX = tipX - ux * 0.22, baseY = tipY - uy * 0.22;
+        const head = 0.14;
+
+        return `<svg class="arrow" viewBox="0 0 8 8" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">`
+             + `<line x1="${sx}" y1="${sy}" x2="${baseX}" y2="${baseY}" stroke="#ffeb3b" stroke-width="0.09" stroke-linecap="round"/>`
+             + `<polygon points="${tipX},${tipY} ${baseX + px * head},${baseY + py * head} ${baseX - px * head},${baseY - py * head}" fill="#ffeb3b"/>`
+             + `</svg>`;
+    }
+
+    function boardHtml(move) {
+        // Starting position: index = row * 8 + file (row 0 = rank 8)
+        const pos = new Array(64).fill(null);
+        for (let f = 0; f < 8; f++) {
+            pos[0 * 8 + f] = { color: "B", type: BACK[f] };   // rank 8
+            pos[1 * 8 + f] = { color: "B", type: "P" };       // rank 7
+            pos[6 * 8 + f] = { color: "W", type: "P" };       // rank 2
+            pos[7 * 8 + f] = { color: "W", type: BACK[f] };   // rank 1
+        }
+
+        const a = sqXY(move.from);
+        const b = sqXY(move.to);
+        const piece = pos[a.row * 8 + a.file];
+        pos[a.row * 8 + a.file] = null;
+        pos[b.row * 8 + b.file] = piece;
+
+        const flip = isFlipped();
+        let out = "";
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                // r/c are screen positions; row/file are real board squares.
+                const row = flip ? 7 - r : r;
+                const file = flip ? 7 - c : c;
+                const light = (file + row) % 2 === 1;      // a1 is a light square
+
+                out += `<div class="sq" style="background:${light ? LIGHT_SQR : DARK_SQR}">`;
+
+                if (file === a.file && row === a.row) out += `<div class="hl" style="background:rgba(0,0,0,0.15)"></div>`;
+                if (file === b.file && row === b.row) out += `<div class="hl" style="background:rgba(255,235,59,0.55)"></div>`;
+
+                const p = pos[row * 8 + file];
+                if (p) {
+                    out += `<img class="piece" src="${pieceUrl(p)}" alt="" ` +
+                           `data-t="${p.type}" data-c="${p.color}" onerror="fallback(this)">`;
+                }
+                out += `</div>`;
+            }
+        }
+
+        return `<div class="board">${out}${arrowSvg(a, b)}</div>`;
+    }
+
+    function rollDice() {
+        const dice = document.getElementById('dice-num');
+        const boardWrap = document.getElementById('board-wrap');
+        const moveName = document.getElementById('move-name');
+        const btn = document.querySelector('button');
+
+        // Disable button so it can't be double-clicked during animation
+        btn.disabled = true;
+
+        // Animation logic
+        let rollCount = 0;
+        const maxRolls = 15;
+        const intervalTime = 80;
+
+        const timer = setInterval(() => {
+            dice.innerText = Math.floor(Math.random() * 20) + 1;
+            rollCount++;
+
+            if (rollCount >= maxRolls) {
+                clearInterval(timer);
+
+                // Final Result Logic
+                const finalRoll = parseInt(dice.innerText);
+                const move = currentMoves()[finalRoll];
+
+                if (move) {
+                    boardWrap.innerHTML = boardHtml(move);
+                    moveName.innerHTML = sanLabel(move);
+                } else {
+                    boardWrap.innerHTML = "";
+                    moveName.textContent = "Opening: [" + finalRoll + "]";
+                }
+
+                btn.disabled = false;
+            }
+        }, intervalTime);
+    }
+</script>
+
+</body>
+</html>
