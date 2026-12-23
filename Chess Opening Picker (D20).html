@@ -208,7 +208,8 @@
                 // r/c are screen positions; row/file are real board squares.
                 const row = flip ? 7 - r : r;
                 const file = flip ? 7 - c : c;
-                const light = (file + row) % 2 === 1;      // a1 is a light square
+                // a1 is a DARK square (chess convention), h1 is light.
+                const light = (file + row) % 2 === 0;
 
                 out += `<div class="sq" style="background:${light ? LIGHT_SQR : DARK_SQR}">`;
 
